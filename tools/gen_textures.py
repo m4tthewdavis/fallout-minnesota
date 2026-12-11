@@ -1336,6 +1336,39 @@ def snow_photo_textures():
     print("   textures/generated/snow_photo_arm.jpg")
 
 
+def wolf_veins():
+    """The branching veins that glow through a Frostfang's fur: a tileable
+    net of thin lines (the borders of two sizes of Voronoi cell, the smaller
+    net fainter), bent by a gentle warp so they wander like vessels rather
+    than crack like ice. White on black: the game tints it green and adds it
+    over whatever is behind. Uses its own random numbers, so adding it
+    changed no other texture."""
+    r = np.random.default_rng(1950)
+    n = 256
+    yy, xx = np.mgrid[0:n, 0:n].astype(float)
+    # A smooth wrap-around warp, so the lines curve.
+    wx = 7.0 * np.sin(2 * math.pi * (yy / n * 2 + 0.3)) + 4.0 * np.sin(2 * math.pi * (xx / n * 3 + yy / n))
+    wy = 7.0 * np.sin(2 * math.pi * (xx / n * 2 + 0.7)) + 4.0 * np.sin(2 * math.pi * (yy / n * 3 - xx / n))
+    px, py = (xx + wx) % n, (yy + wy) % n
+
+    def borders(points):
+        pts = r.random((points, 2)) * n
+        tiles = np.concatenate([pts + np.array([dx, dy]) * n for dx in (-1, 0, 1) for dy in (-1, 0, 1)])
+        d1 = np.full((n, n), 1e9)
+        d2 = np.full((n, n), 1e9)
+        for qx, qy in tiles:
+            d = np.minimum(np.hypot(px - qx, py - qy), 1e9)
+            d2 = np.where(d < d1, d1, np.minimum(d2, d))
+            d1 = np.minimum(d1, d)
+        return d2 - d1
+
+    main_net = np.exp(-borders(7) / 3.0)
+    fine_net = np.exp(-borders(18) / 1.8)
+    veins = np.clip(np.maximum(main_net, 0.6 * fine_net) * 1.15, 0, 1)
+    out = (np.stack([veins] * 3, -1) * 255).astype(np.uint8)
+    save(Image.fromarray(out), GEN, "wolf_veins.png")
+
+
 def main():
     print("generating textures")
     nuclear_ice()
@@ -1362,6 +1395,7 @@ def main():
     tree_cards()
     photo_cards()
     snow_photo_textures()
+    wolf_veins()
 
 
 def signs_only():
@@ -1370,7 +1404,7 @@ def signs_only():
 
 
 # Groups that can be regenerated on their own: `gen_textures.py signs vehicles`.
-GROUPS = {"signs": signs_only, "vehicles": vehicle_textures, "snow": snow_textures, "tracks": track_textures, "plants": plant_textures, "firphoto": fir_photo_card, "pipboy": pipboy_art, "flame": flame_sheet, "guns": gun_textures, "frost": frost_rime, "icon": game_icon, "treecards": tree_cards, "photocards": photo_cards, "snowphoto": snow_photo_textures}
+GROUPS = {"signs": signs_only, "vehicles": vehicle_textures, "snow": snow_textures, "tracks": track_textures, "plants": plant_textures, "firphoto": fir_photo_card, "pipboy": pipboy_art, "flame": flame_sheet, "guns": gun_textures, "frost": frost_rime, "icon": game_icon, "treecards": tree_cards, "photocards": photo_cards, "snowphoto": snow_photo_textures, "wolfveins": wolf_veins}
 
 if __name__ == "__main__":
     import sys

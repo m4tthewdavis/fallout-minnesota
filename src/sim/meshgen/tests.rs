@@ -409,3 +409,41 @@ fn extruded_parts_are_closed_solid_and_eased() {
     let face_z = m.positions.iter().filter(|p| (p[0].abs() - 0.018).abs() < 1e-6).map(|p| p[2]).fold(f32::MIN, f32::max);
     assert!(face_z < hi[2] - 0.002);
 }
+
+#[test]
+fn frostfangs_glow_through_their_fur_and_the_glowmoose_is_rotting() {
+    // The glow core sits inside the fur, and only its veins are lit.
+    let core = wolf_glow_core();
+    let fur = wolf_body_variant(0);
+    assert!(core.is_valid());
+    let (clo, chi) = core.bounds();
+    let (flo, fhi) = fur.bounds();
+    assert!(clo[0] > flo[0] && chi[0] < fhi[0] && chi[1] < fhi[1], "inside the fur");
+    // Lit over the flanks, dark along the back.
+    let lit = core.colors.iter().filter(|c| c[1] > 0.2).count();
+    assert!(lit > core.colors.len() / 6 && lit < core.colors.len() * 3 / 4, "patches, not the whole body: {lit} of {}", core.colors.len());
+    let top = core.normals.iter().position(|n| n[1] > 0.95).unwrap();
+    assert!(core.colors[top][1] < 0.05, "the back stays dark");
+    assert!(core.colors.iter().all(|c| c[1] >= c[0] && c[1] >= c[2]), "green");
+    // Dark scabbed patches on every wolf.
+    for v in 0..WOLF_VARIANTS {
+        let b = wolf_body_variant(v);
+        assert!(b.colors.iter().any(|c| c[0] < 0.25 && c[1] < 0.25), "variant {v} has scabs");
+    }
+    // The moose: dark fur, raw flesh, bone, and glowing tines over its antlers.
+    let body = moose_body();
+    assert!(body.colors.iter().any(|c| c[0] > c[1] + 0.1), "raw flesh");
+    assert!(body.colors.iter().any(|c| c[0] > 0.75 && c[2] > 0.55), "bare ribs");
+    let leg = moose_leg();
+    assert!(leg.is_valid() && leg.colors.iter().any(|c| c[0] > 0.75), "bony growths");
+    for side in [-1.0f32, 1.0] {
+        let glow = moose_antler_glow(side);
+        assert!(glow.is_valid());
+        let (_, tips) = moose_antler(side);
+        // Every tine's tip is covered by the glowing sheath.
+        for tip in tips.iter().take(5) {
+            let near = glow.positions.iter().map(|p| length(sub(*p, *tip))).fold(f32::MAX, f32::min);
+            assert!(near < 0.03, "tip {tip:?} uncovered by {near}");
+        }
+    }
+}

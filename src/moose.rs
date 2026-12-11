@@ -1,5 +1,6 @@
-//! The Glowmoose: a mutated bull moose the size of a van, with bioluminescent
-//! fungus on its back and glowing antler tips. It grazes until you come close,
+//! The Glowmoose: a mutated bull moose the size of a van, rotting (ribs
+//! showing through its flanks, bone bursting from its knees), with
+//! bioluminescent fungus on its back, glowing antler tines and glowing breath. It grazes until you come close,
 //! stares, paws the snow and bellows, then charges in a straight line at
 //! where you were standing. Dodge sideways, or lead it into a tree: a crash
 //! leaves it stunned. The rules live in `sim::moose`; this is the body, the
@@ -34,6 +35,8 @@ pub struct MooseAi {
     last_beat: i32,
     /// Smoothed head angle (radians down) and the pawing amount.
     head: f32,
+    /// Seconds to the next breath of glowing vapour.
+    breath: f32,
 }
 
 #[derive(Component)]
@@ -60,6 +63,8 @@ pub(crate) struct MooseAssets {
     head: Handle<Mesh>,
     leg: Handle<Mesh>,
     antlers: [Handle<Mesh>; 2],
+    /// The glowing outer tines and palm patches (see `meshgen::moose_antler_glow`).
+    antler_glow: [Handle<Mesh>; 2],
     tips: [Vec<Vec3>; 2],
     tip: Handle<Mesh>,
     fungus: Handle<Mesh>,
@@ -89,6 +94,7 @@ fn setup_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut ma
         head: meshes.add(to_mesh_tangents(&meshgen::moose_head())),
         leg: meshes.add(to_mesh(&meshgen::moose_leg())),
         antlers: [meshes.add(to_mesh_tangents(&left)), meshes.add(to_mesh_tangents(&right))],
+        antler_glow: [meshes.add(to_mesh(&meshgen::moose_antler_glow(-1.0))), meshes.add(to_mesh(&meshgen::moose_antler_glow(1.0)))],
         tips: [v3(left_tips), v3(right_tips)],
         tip: meshes.add(Sphere::new(0.055)),
         fungus: meshes.add(to_mesh(&meshgen::blob(0.16, 0.7, 0.3, 91, 0.5))),
@@ -110,8 +116,8 @@ fn setup_assets(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut ma
             ..default()
         }),
         eye_mat: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.9, 1.0, 0.4),
-            emissive: LinearRgba::rgb(9.0, 14.0, 2.0),
+            base_color: Color::srgb(0.55, 1.0, 0.45),
+            emissive: LinearRgba::rgb(5.0, 22.0, 6.0),
             unlit: true,
             ..default()
         }),
@@ -134,6 +140,7 @@ pub(crate) fn spawn_moose(commands: &mut Commands, a: &MooseAssets, pos: Vec2, r
                 crashed: false,
                 last_beat: 0,
                 head: 0.0,
+                breath: rng.0.range(0.0, 2.0),
             },
         ))
         .id();
@@ -163,6 +170,7 @@ pub(crate) fn spawn_moose(commands: &mut Commands, a: &MooseAssets, pos: Vec2, r
                 h.spawn((Mesh3d(a.head.clone()), MeshMaterial3d(a.fur.clone()), Transform::from_translation(-NECK_PIVOT)));
                 for side in 0..2 {
                     h.spawn((Mesh3d(a.antlers[side].clone()), MeshMaterial3d(a.antler_mat.clone()), Transform::from_translation(-NECK_PIVOT)));
+                    h.spawn((Mesh3d(a.antler_glow[side].clone()), MeshMaterial3d(a.glow_mat.clone()), Transform::from_translation(-NECK_PIVOT), bevy::pbr::NotShadowCaster));
                     for tip in &a.tips[side] {
                         h.spawn((Mesh3d(a.tip.clone()), MeshMaterial3d(a.glow_mat.clone()), Transform::from_translation(*tip - NECK_PIVOT)));
                     }
@@ -215,6 +223,7 @@ fn moose_ai(
     mut msgs: ResMut<Messages>,
     mut rng: ResMut<RngRes>,
     mut sfx: ResMut<SfxQueue>,
+    mut fxq: ResMut<crate::state::FxQueue>,
     mut player: Query<&mut Transform, (With<Player>, Without<MooseAi>)>,
     mut moose: Query<(&mut Transform, &mut MooseAi, &Body), (Without<Dying>, Without<Frozen>)>,
 ) {
@@ -228,6 +237,15 @@ fn moose_ai(
         let hurt = body.flinch > 0.95;
         let crashed = std::mem::take(&mut m.crashed);
         let step = m.brain.update(dt, dist, to_player.to_array(), hurt, crashed, &mut rng.0);
+        // Glowing breath from the nostrils: big slow clouds, quick ones in a charge.
+        m.breath -= dt;
+        if m.breath <= 0.0 && dist < 70.0 {
+            m.breath = (if m.brain.mode == Mode::Charge { 0.45 } else { 2.2 }) * rng.0.range(0.8, 1.25);
+            let nose = tf.translation + tf.rotation * Vec3::new(0.0, 1.45, 2.75);
+            for dx in [-0.08f32, 0.08] {
+                fxq.spawn(crate::state::Fx::WolfBreath(nose + tf.rotation * Vec3::X * dx, tf.rotation * Vec3::new(0.0, -0.4, 1.0).normalize()));
+            }
+        }
 
         // Move, sliding around (or crashing into) trees and buildings.
         let dir = Vec2::from_array(step.dir);
