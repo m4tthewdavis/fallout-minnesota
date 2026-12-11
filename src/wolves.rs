@@ -1,4 +1,5 @@
-//! Frostfang wolf packs: translucent, glowing-eyed timber wolves that wander in
+//! Frostfang wolf packs: translucent, glowing-eyed timber wolves (green veins
+//! glowing through the fur, scabbed and iced) that wander in
 //! calm weather and hunt in packs during rad-blizzards. Every wolf looks a
 //! little different (four fur patterns, torn or tall ears, three coats, odd
 //! proportions). They trot, break into a bounding gallop when they chase,
@@ -74,6 +75,9 @@ pub(crate) struct WolfAssets {
     alpha_fur: Handle<StandardMaterial>,
     eye_mat: Handle<StandardMaterial>,
     alpha_eye_mat: Handle<StandardMaterial>,
+    /// The radioactive veins glowing through the fur (see `meshgen::wolf_glow_core`).
+    core: Handle<Mesh>,
+    core_mat: Handle<StandardMaterial>,
 }
 
 /// Countdown to the next distant howl.
@@ -100,6 +104,7 @@ impl Plugin for WolfPlugin {
 
 fn setup_wolf_assets(
     mut commands: Commands,
+    server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -140,8 +145,22 @@ fn setup_wolf_assets(
         eye: meshes.add(Sphere::new(0.032)),
         furs,
         alpha_fur,
-        eye_mat: eye(&mut materials, Color::srgb(0.4, 0.9, 1.0), LinearRgba::rgb(4.0, 16.0, 22.0)),
+        eye_mat: eye(&mut materials, Color::srgb(0.55, 1.0, 0.45), LinearRgba::rgb(5.0, 22.0, 6.0)),
         alpha_eye_mat: eye(&mut materials, Color::srgb(1.0, 0.7, 0.3), LinearRgba::rgb(24.0, 11.0, 2.0)),
+        core: meshes.add(to_mesh(&meshgen::wolf_glow_core())),
+        // Added to whatever is behind it: black adds nothing, the veins glow.
+        core_mat: materials.add(StandardMaterial {
+            base_color: Color::LinearRgba(LinearRgba::rgb(5.0, 5.0, 5.0)),
+            base_color_texture: Some(crate::assets::tiled(&server, "textures/generated/wolf_veins.png".into(), true)),
+            unlit: true,
+            alpha_mode: AlphaMode::Add,
+            // The core and the fur are both see-through and stand at the same
+            // place, so which is drawn first would be a toss-up (and with the
+            // fur over it, the veins all but vanish). Bevy adds this to the
+            // sort distance of see-through meshes: it puts the core after the fur.
+            depth_bias: 4.0,
+            ..default()
+        }),
     });
 }
 
@@ -198,6 +217,7 @@ fn spawn_wolf_with(
     commands.entity(id).with_children(|w| {
         w.spawn((Transform::default(), Visibility::default(), WolfRig { owner: id })).with_children(|rig| {
             rig.spawn((Mesh3d(assets.bodies[variant as usize].clone()), MeshMaterial3d(fur.clone())));
+            rig.spawn((Mesh3d(assets.core.clone()), MeshMaterial3d(assets.core_mat.clone()), bevy::pbr::NotShadowCaster));
             rig.spawn((Mesh3d(assets.heads[variant as usize].clone()), MeshMaterial3d(fur.clone())));
             for x in [-0.075, 0.075] {
                 rig.spawn((Mesh3d(assets.eye.clone()), MeshMaterial3d(eye_mat.clone()), Transform::from_xyz(x, 1.11, 1.02)));

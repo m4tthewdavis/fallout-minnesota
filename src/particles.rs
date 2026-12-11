@@ -243,7 +243,7 @@ fn setup(
         (Look::Ice, LinearRgba::new(1.0, 3.0, 2.2, 1.0), true, &assets.soft),
         (Look::Flash, LinearRgba::new(9.0, 6.0, 2.5, 1.0), true, &assets.flash),
         (Look::Flame, LinearRgba::new(5.0, 1.8, 0.35, 1.0), true, &assets.flash),
-        (Look::WolfBreath, LinearRgba::new(0.4, 1.6, 2.0, 0.55), true, &assets.soft),
+        (Look::WolfBreath, LinearRgba::new(0.55, 1.9, 0.5, 0.55), true, &assets.soft),
         (Look::Spark, LinearRgba::new(9.0, 4.0, 0.9, 1.0), true, &assets.soft),
         (Look::FireSmoke, LinearRgba::new(0.13, 0.12, 0.11, 0.55), false, &assets.soft),
     ];
